@@ -1,0 +1,181 @@
+.TH SDR 1 "December 2026" "ServiceDoctor 1.0.0" "User Commands"
+.SH NAME
+sdr, servicedoctor \- zero-dependency Linux diagnostic CLI for failed/flapping systemd services, port conflicts, config validation, and boot analysis
+.SH SYNOPSIS
+.B sdr
+[\fIcheck\fR] [\fB\-\-user\fR] [\fB\-\-restarts-min\fR \fIN\fR] [\fB\-\-json\fR]
+.br
+.B sdr diagnose
+.I unit
+[\fB\-\-user\fR] [\fB\-\-lines\fR \fIN\fR] [\fB\-\-no-config\fR] [\fB\-\-json\fR]
+.br
+.B sdr boot
+[\fB\-\-top\fR \fIN\fR] [\fB\-\-warn-sec\fR \fISEC\fR] [\fB\-\-json\fR]
+.br
+.B sdr watch
+[\fB\-\-interval\fR \fISEC\fR] [\fB\-\-count\fR \fIN\fR] [\fB\-\-user\fR] [\fB\-\-json\fR]
+.br
+.B sdr timers
+[\fB\-\-user\fR] [\fB\-\-json\fR]
+.br
+.B sdr
+[\fB\-V\fR | \fB\-\-version\fR] [\fB\-h\fR | \fB\-\-help\fR]
+.SH DESCRIPTION
+.B sdr
+(alias
+.BR servicedoctor )
+correlates \fBsystemctl\fR state, batched \fBNRestarts\fR counters, \fBjournalctl\fR error signatures, listening sockets (\fBss -tulpnH\fR), \fBExecStart\fR/\fBWorkingDirectory\fR path checks (with \fBnamei -l\fR), daemon-native config tests (\fBnginx -t\fR, \fBsshd -t\fR, \fBcupsd -t\fR, \fBapachectl configtest\fR, \fBtestparm -s\fR, \fBnamed-checkconf\fR, \fBhaproxy -c\fR), \fBsystemd-analyze verify\fR, and kernel OOM logs into one actionable triage report.
+It uses only the Python 3.10+ standard library.
+.SH COMMANDS
+.TP
+.B check
+Display overall systemd state, failed units, restarted/flapping services, and recent kernel OOM killer events. This is the default command when \fBsdr\fR is invoked without arguments.
+.TP
+.B diagnose \fIunit\fR
+Run deep root-cause diagnostics on a specific unit (automatically appends \fB.service\fR if no unit suffix is provided). Checks unit properties, binary/working-directory paths, port conflicts, config syntax, \fBsystemd-analyze verify\fR, and journal error signatures.
+.TP
+.B boot
+Analyze boot time summary, slowest units (\fBblame\fR, tagging post-boot background/timer jobs), and \fBcritical-chain\fR bottlenecks.
+.TP
+.B watch
+Poll systemd service states live and report \fBFAILED\fR, \fBRESTARTED\fR, \fBFLAPPING\fR, \fBRECOVERED\fR, and \fBSTOPPED\fR transitions as they happen.
+.TP
+.B timers
+List active and inactive systemd timers and flag any whose target unit is currently failed.
+.SH OPTIONS
+.TP
+.B \-\-user
+(\fBcheck\fR, \fBdiagnose\fR, \fBwatch\fR, \fBtimers\fR) Inspect \fBsystemd --user\fR scope instead of system scope.
+.TP
+.B \-\-restarts-min \fIN\fR
+(\fBcheck\fR) Flag active services whose \fBNRestarts\fR counter is at least \fIN\fR (default: 1).
+.TP
+.B \-\-lines \fIN\fR
+(\fBdiagnose\fR) Number of trailing journal lines to analyze (default: 80).
+.TP
+.B \-\-no-config
+(\fBdiagnose\fR) Skip running the built-in daemon config syntax validator.
+.TP
+.B \-\-top \fIN\fR
+(\fBboot\fR) Maximum \fBblame\fR entries displayed (default: 15).
+.TP
+.B \-\-warn-sec \fISEC\fR
+(\fBboot\fR) Boot bottleneck warning threshold in seconds (default: 5.0).
+.TP
+.B \-\-interval \fISEC\fR
+(\fBwatch\fR) Polling interval in seconds (default: 2.0).
+.TP
+.B \-\-count \fIN\fR
+(\fBwatch\fR) Stop after \fIN\fR polls.
+.TP
+.B \-\-json
+Emit machine-readable JSON output (or JSON Lines for \fBwatch\fR).
+.TP
+.B \-V, \-\-version
+Print ServiceDoctor version and exit.
+.TP
+.B \-h, \-\-help
+Show help and exit.
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+When set to any non-empty value, disables ANSI terminal colors.
+.SH DIAGNOSIS CODES
+.SS Overview
+.TP
+.B FAILED_UNITS_PRESENT
+One or more units are in \fBfailed\fR state.
+.TP
+.B SYSTEM_DEGRADED
+systemd reports overall state \fBdegraded\fR.
+.TP
+.B FLAPPING_SERVICES_DETECTED
+One or more services have restarted or are currently in \fBauto-restart\fR.
+.TP
+.B KERNEL_OOM_EVENTS
+Recent kernel journal entries show OOM killer terminations.
+.SS Unit Diagnostics
+.TP
+.B UNIT_NOT_FOUND
+No unit file matched the requested name in the selected scope.
+.TP
+.B PORT_CONFLICT
+A required port is held by another PID or while the target service is down.
+.TP
+.B OOM_KILLED
+Unit terminated with \fBoom-kill\fR or kernel OOM/SIGKILL signature.
+.TP
+.B CONFIG_SYNTAX_ERROR
+Daemon-native config validator failed or journal reported a syntax error.
+.TP
+.B MISSING_BINARY_OR_PATH
+\fBExecStart\fR binary or \fBWorkingDirectory\fR does not exist, or exit status \fB203/EXEC\fR.
+.TP
+.B PERMISSION_DENIED
+Non-executable binary or journal \fBPermission denied\fR / \fBEACCES\fR / \fBEPERM\fR.
+.TP
+.B START_LIMIT_HIT
+systemd halted automatic restarts after too many rapid failures.
+.TP
+.B TIMEOUT_EXCEEDED
+Unit timed out during start or stop.
+.TP
+.B DEPENDENCY_OR_CONDITION_FAILED
+A \fBCondition*\fR/\fBAssert*\fR check evaluated to \fBno\fR or a dependency failed.
+.TP
+.B UNIT_VERIFY_ERROR
+\fBsystemd-analyze verify\fR reported errors in the unit file.
+.TP
+.B FLAPPING_SERVICE
+Service has restarted repeatedly (\fBNRestarts >= 3\fR or \fBauto-restart\fR).
+.TP
+.B UNIT_FAILED
+Generic failure fallback when no specific error signature matched.
+.SS Boot Analysis
+.TP
+.B BOOT_SLOW_WAIT_ONLINE
+A wait-online service exceeded \fB\-\-warn-sec\fR during boot.
+.TP
+.B BOOT_SLOW_CRITICAL_UNIT
+A non-target unit on the \fBcritical-chain\fR exceeded \fB\-\-warn-sec\fR.
+.TP
+.B BOOT_HEALTHY
+No major boot bottlenecks detected.
+.SH EXAMPLES
+.TP
+System-wide triage of failed, flapping, and OOM-killed services:
+.B sdr
+.TP
+Deep diagnosis of nginx or cups:
+.B sudo sdr diagnose nginx
+.br
+.B sdr diagnose cups
+.TP
+Analyze slow boot bottlenecks:
+.B sdr boot --top 12 --warn-sec 4
+.TP
+Watch live service failures and restarts:
+.B sdr watch --interval 2
+.TP
+Check timers and flag any targeting failed services:
+.B sdr timers
+.SH EXIT STATUS
+.TP
+.B 0
+Healthy or completed without critical faults.
+.TP
+.B 1
+One or more critical faults detected (or a timer targets a failed unit).
+.TP
+.B 2
+Invalid command-line argument.
+.SH AUTHOR
+Mihailo Lesic. Licensed under the MIT License.
+.SH SEE ALSO
+.BR netwatch (1),
+.BR pdr (1),
+.BR dsl (1),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR systemd-analyze (1),
+.BR ss (8)
